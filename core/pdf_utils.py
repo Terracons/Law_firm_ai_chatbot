@@ -1,31 +1,34 @@
 from pypdf import PdfReader
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.docstore.document import Document
+from pypdf import PdfReader
 
 def extract_text_from_pdfs(uploaded_files):
-    """Extract text from multiple uploaded PDF files using pypdf"""
     docs = []
-    for uploaded_file in uploaded_files:
-        print(f"[DEBUG] Reading PDF: {uploaded_file.name}")
-        pdf_reader = PdfReader(uploaded_file)
-        text = ""
-        for i, page in enumerate(pdf_reader.pages):
-            extracted = page.extract_text() or ""
-            print(f"[DEBUG] Extracted chars from page {i}: {len(extracted)}")
-            text += extracted
-        docs.append(Document(page_content=text, metadata={"source": uploaded_file.name}))
-    print("[DEBUG] Total documents extracted:", len(docs))
+    for f in uploaded_files:
+        reader = PdfReader(f)
+        for i, page in enumerate(reader.pages, start=1):
+            text = page.extract_text()
+            if text:
+                # store source filename and page number in metadata
+                docs.append({
+                    "text": text,
+                    "metadata": {"source": f.name, "page": i}
+                })
     return docs
 
-def split_text(docs, chunk_size=1000, chunk_overlap=200):
-    """Split long documents into smaller chunks"""
-    print("[DEBUG] Splitting documents into chunks...")
-    text_splitter = RecursiveCharacterTextSplitter(
-        chunk_size=chunk_size,
-        chunk_overlap=chunk_overlap
-    )
-    chunks = text_splitter.split_documents(docs)
-    print("[DEBUG] Number of chunks created:", len(chunks))
-    if len(chunks) > 0:
-        print("[DEBUG] Example chunk:", chunks[0])
+def split_text(docs, chunk_size=1000, overlap=200):
+    chunks = []
+    for doc in docs:
+        text = doc["text"]
+        meta = doc.get("metadata", {"source": "unknown", "page": "?"})
+        start = 0
+        while start < len(text):
+            end = min(start + chunk_size, len(text))
+            chunk_text = text[start:end]
+            chunks.append({
+                "page_content": chunk_text,
+                "metadata": meta
+            })
+            start += chunk_size - overlap
     return chunks
